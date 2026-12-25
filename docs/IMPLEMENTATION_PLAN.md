@@ -14,7 +14,7 @@ int function add(int a, int b) {
 }
 ```
 
-The keyword remains part of the declaration grammar; do not silently switch to keyword-free C declarations. Preserve the familiar `let`, `const`, expression, array, object, arrow-function, and JSX directions as staged language features. Each feature is supported only after its syntax and semantics are specified, implemented, and tested.
+The keyword remains part of the declaration grammar; do not silently switch to keyword-free C declarations. Preserve familiar `let`, `const`, expression, array, object, arrow-function, and JSX directions. V0 supports primitive arrays; richer array and object features remain staged until their syntax and semantics are specified, implemented, and tested.
 
 ## Step-by-Step Plan
 
@@ -75,6 +75,8 @@ Before implementing syntax, record decisions in `LANGUAGE_SPEC.md` and `TYPE_SYS
 - Produce diagnostics that state the expected and actual types where applicable.
 - Add semantic tests for valid code and common errors such as unknown names, reassignment to constants, and mismatched returns.
 
+**Status: Complete.** Semantic analysis now checks v0 scopes, bindings, calls, operators, and return behavior; focused tests cover valid and invalid programs.
+
 **Exit condition:** The compiler rejects invalid programs before code generation and accepts the initial documented subset.
 
 ### Step 6 — Generate Rust and compile a minimal executable
@@ -85,6 +87,8 @@ Before implementing syntax, record decisions in `LANGUAGE_SPEC.md` and `TYPE_SYS
 - Compile and run a minimal program, including a function call and returned value.
 - Test observable behavior as well as generated-code structure.
 
+**Status: Complete.** The compiler generates Rust for the checked v0 subset, invokes `rustc`, and verifies a native program's exit status and checked-overflow behavior.
+
 **Exit condition:** A documented RustScript program compiles to and runs as a native executable; generated Rust compiler failures are surfaced clearly.
 
 ### Step 7 — Deliver a minimal CLI and end-to-end checks
@@ -93,6 +97,8 @@ Before implementing syntax, record decisions in `LANGUAGE_SPEC.md` and `TYPE_SYS
 - Define input-file handling, exit codes, diagnostics, and output locations.
 - Add end-to-end tests from source input through checking or native execution.
 - Document exactly which syntax the first release supports.
+
+**Status: Complete.** The `rustscript` CLI supports `check` and `build`, documents output and exit behavior, and is covered by end-to-end tests.
 
 **Exit condition:** A user can invoke the CLI on a sample program, receive actionable errors for invalid input, and run a successful native build.
 
@@ -105,10 +111,22 @@ In this order, expand the tested subset:
 3. Arrow functions and closures, with capture and lifetime behavior defined.
 4. Modules, imports, and exports.
 5. Generics and additional type forms.
-6. Error handling and asynchronous operations.
+6. Synchronous error handling and asynchronous operations as separate slices.
 7. Classes or an explicitly chosen alternative object model.
 
+**Status: Complete for the defined initial core-language slices.** Braced `if`/`else`, `while`, one-dimensional homogeneous primitive arrays, inferred local structural records with shared aliases and closed primitive fields, expression-bodied arrow closures with explicit parameter types and live captures, static relative modules with named function imports/exports, inferred generic named functions, string `throw`/`try`/`catch`, async named functions and direct awaited calls, and the initial class model are implemented. Generic type declarations/constraints, task values and spawning, asynchronous I/O, and expanded object-oriented features are deferred follow-on work, not prerequisites for this step's initial exit condition.
+
 For each feature, specify syntax and semantics first, then implement lexer/parser support, type checking, code generation, diagnostics, and focused tests. Avoid accepting syntax that the backend cannot implement correctly.
+
+**Modules/imports/exports: Complete for the initial local-module subset.** Imports use named functions from explicit relative `.rss` paths; functions are private unless explicitly exported, aliases are supported, and dependency cycles are rejected. The CLI resolves the reachable module graph before analysis/build, and native code generation keeps module function symbols distinct. Package resolution and runtime loading are deferred. `.rsx` is reserved for future UI sources.
+
+**Generic functions: Complete for the initial inferred, pass-through subset.** Generic functions infer type parameters from arguments and compile natively. Initial type arguments are primitives and primitive arrays; generic values are opaque, and explicit type arguments, generic type declarations, constraints, and type-dependent operations remain deferred.
+
+**Synchronous error handling: Complete for the initial string subset.** String throws propagate through function and closure calls, typed catch blocks handle them, and uncaught throws terminate the executable with a diagnostic. Runtime faults remain distinct and are not catchable; async calls propagate throws through `await`, while custom error types are deferred.
+
+**Async/await: Complete for the initial single-threaded call subset.** Async named functions can be awaited directly from async functions, including an async entry point, and thrown strings propagate through awaited calls. The generated executable uses a safe single-threaded polling executor; task values, spawning, parallelism, asynchronous I/O, timers, and cancellation remain deferred.
+
+**Classes: Complete for the initial shared-reference subset.** Classes have concrete typed fields, a required constructor that assigns every field directly from one typed parameter, synchronous typed methods, `new` construction, and shared mutable instances. Constructors cannot compute values or contain other statements. Async/generic methods, inheritance, access modifiers, static members, class import/export, and broader object lifecycle behavior remain deferred.
 
 **Exit condition:** Each feature has documented behavior, tests at its relevant compiler stages, and known limitations recorded in compatibility documentation.
 
@@ -119,17 +137,19 @@ For each feature, specify syntax and semantics first, then implement lexer/parse
 - Keep platform-specific code behind explicit interfaces.
 - Test runtime behavior independently from parsing and code generation.
 
+**Status: In progress — initial standard output operation.** The compiler-provided `print(string)` writes one UTF-8 line to standard output and returns `void`; a native integration test checks the observable output. It is lowered directly to Rust standard output and does not yet define a reusable runtime ABI. Standard input, collections APIs, structured I/O errors, async runtime services, and native resource interfaces remain pending.
+
 **Exit condition:** Runtime and standard-library APIs used by language examples have documented contracts and tests.
 
-### Step 10 — Add JSX and native UI as a separate language layer
+### Step 10 — Add `.rsx` native UI as a separate language layer
 
-- Specify JSX parsing and its relationship to components, properties, events, and state.
+- Specify JSX-inspired `.rsx` parsing and its relationship to components, properties, events, and state.
 - Implement a minimal component representation and one native rendering path.
 - Add compile-time diagnostics and UI integration tests.
-- Keep JSX/UI support optional; it must not complicate ordinary console programs or require a browser engine.
+- Keep `.rsx` UI support optional; it must not complicate ordinary `.rss` programs or require a browser engine.
 - Add styling syntax only after layout and style semantics are defined.
 
-**Exit condition:** A small documented UI program builds and behaves correctly on a supported platform, with platform requirements stated.
+**Exit condition:** A small documented `.rsx` UI program builds and behaves correctly on a supported platform, with platform requirements stated.
 
 ### Step 11 — Add developer tooling and compatibility deliberately
 
@@ -146,7 +166,7 @@ For each feature, specify syntax and semantics first, then implement lexer/parse
 - **M2 — Typed core:** Typed functions, variables, basic expressions, semantic checks, and diagnostics work.
 - **M3 — Native MVP:** A small RustScript program compiles and runs natively through the CLI.
 - **M4 — Core language:** Control flow, collections, closures, and modules are implemented in documented increments.
-- **M5 — Native UI:** A minimal JSX component builds to a native UI target.
+- **M5 — Native UI:** A minimal `.rsx` component builds to a native UI target.
 - **M6 — Ecosystem:** Tooling and compatibility expand based on tests and user needs.
 
 ## Definition of Done

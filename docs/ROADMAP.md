@@ -9,7 +9,7 @@ For the detailed implementation sequence and milestone exit conditions, see [IMP
 ## Phase 1 — Compiler Foundation
 
 - [ ] Repository and workspace structure
-- [ ] CLI skeleton
+- [x] CLI with `check` and `build`
 - [ ] Source loading
 - [ ] Lexer
 - [ ] Parser
@@ -29,27 +29,27 @@ For the detailed implementation sequence and milestone exit conditions, see [IMP
 - [ ] Type checking
 - [ ] Function signatures
 - [ ] Explicit annotations
-- [ ] Arrays
-- [ ] Object/record types
+- [x] Inferred generic functions (opaque primitive and primitive-array parameters)
+- [x] Primitive arrays (one-dimensional subset)
+- [x] Inferred local structural records (closed primitive fields; no function signatures yet)
 - [ ] Union types
-- [ ] Generics
+- [ ] Generic type declarations and constraints
 - [ ] Controlled dynamic type
 - [ ] Type diagnostics and tests
 
 ## Phase 3 — Language Features
 
-- [ ] Modules
-- [ ] Imports and exports
-- [ ] Closures
-- [ ] Classes or equivalent object model
-- [ ] Error handling
-- [ ] Async/await
+- [x] Local modules with named function imports and exports
+- [x] Local expression-bodied arrow closures (no named-function parameters or returns)
+- [x] Classes (initial shared-reference subset)
+- [x] Synchronous string throw/catch
+- [x] Async named functions and direct `await` (single-threaded subset)
 - [ ] Standard library foundations
 - [ ] Semantic compatibility tests
 
 ## Phase 4 — Native UI Foundation
 
-- [ ] JSX/TSX parsing
+- [ ] JSX-inspired `.rsx` parsing
 - [ ] Component representation
 - [ ] Native window
 - [ ] Layout foundation

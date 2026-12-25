@@ -69,13 +69,15 @@ Do not use the AST as the only representation for all compiler stages.
 ## Module Resolution
 
 Resolve:
-- Local modules
-- Imports and exports
+- Relative local modules
+- Named function imports and exports
 - Package dependencies
 - Supported package entry points
 - Build configuration
 
 Detect missing modules, invalid exports, and dependency cycles according to the language's module rules.
+
+The initial implementation resolves explicit relative `.rss` paths from the importing file, checks named function exports, rejects dependency cycles, and gives each source module a distinct function-symbol namespace before semantic analysis and code generation. `.rsx` is reserved for future UI sources. Package resolution and runtime module loading remain future work.
 
 ## Semantic Analysis
 
@@ -119,6 +121,8 @@ Generate Rust code or Rust runtime calls from the typed/native IR.
 Keep generated code separate from source files. Use Cargo and rustc for final compilation and linking.
 
 Generated Rust is an implementation detail; RustScript users should not need to maintain it.
+
+The initial backend emits Rust for the documented v0 AST and invokes `rustc` for an executable with `int function main()`. Checked integer operations must preserve RustScript overflow behavior across debug and optimized builds; generated compilation failures must be surfaced rather than treated as success.
 
 ## Diagnostics
 

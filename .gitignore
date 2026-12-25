@@ -3,6 +3,8 @@ target/
 **/target/
 
 # Generated RustScript output
+.rustscript/
+# Legacy build output
 .rspt/
 dist/
 build/

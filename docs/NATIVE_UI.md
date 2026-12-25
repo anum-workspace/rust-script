@@ -6,9 +6,12 @@ Let developers use JSX, component composition, React-inspired state, and Tailwin
 
 ## UI Source
 
+RustScript UI source files are planned to use the `.rsx` extension, distinguishing them from general `.rss` modules and React's `.jsx` files. `.rsx` parsing and compilation are not implemented yet.
+
 Example design syntax:
 
-```jsx
+```rsx
+// App.rsx
 function App() {
     const [count, setCount] = useState(0);
 

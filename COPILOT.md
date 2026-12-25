@@ -36,7 +36,7 @@ Compile to native application code and native runtime operations. Do not make br
 
 ### Compatibility-first, but honest
 
-Support JavaScript-inspired syntax, TypeScript-style annotations, JSX/TSX, React-inspired components and hooks, Tailwind-style utility classes, ES modules, and npm workflows progressively.
+Support JavaScript-inspired syntax, TypeScript-style annotations, JSX-inspired UI syntax in `.rsx` files, React-inspired components and hooks, Tailwind-style utility classes, ES modules, and npm workflows progressively. General RustScript source modules use `.rss`.
 
 Syntax compatibility, semantic compatibility, browser API compatibility, and arbitrary package compatibility are distinct goals. Document and test each separately.
 
@@ -85,7 +85,7 @@ RustScript must define its own semantics where JavaScript's dynamic behavior con
 
 ## Native UI
 
-Developers should be able to express layouts using JSX and familiar component patterns. The compiler should translate supported UI descriptions into native component trees, layout data, event handlers, and rendering operations.
+Developers should be able to express layouts using JSX-inspired `.rsx` files and familiar component patterns. The compiler should translate supported UI descriptions into native component trees, layout data, event handlers, and rendering operations.
 
 Do not require a browser DOM or React JavaScript runtime in the default native application.
 

@@ -21,6 +21,10 @@ Potential modules:
 
 These are design candidates, not necessarily implemented modules.
 
+## Implemented Core Operation
+
+The compiler currently lowers the built-in `print(string)` operation directly to Rust standard output. It writes one UTF-8 string followed by a newline and returns `void`. This keeps simple console programs independent of a bundled runtime library. Standard input, formatting APIs, structured I/O errors, and a stable RustScript runtime ABI are not implemented yet; output failures follow the generated Rust operation's runtime-failure behavior.
+
 ## Modular Inclusion
 
 A console application should not need to bundle the UI runtime.

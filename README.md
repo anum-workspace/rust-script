@@ -2,7 +2,7 @@
 
 **Write Easy. Compile Best.**
 
-RustScript is a language, compiler, and native application platform inspired by JavaScript, TypeScript, Rust, and modern web UI development.
+RustScript is a language, compiler, and native application platform inspired by JavaScript, TypeScript, Rust, and modern web UI development. General source modules use `.rss`; UI source files are planned to use `.rsx`.
 
 Its goal is to let developers write familiar JavaScript-inspired code, JSX, and web-style UI declarations while compiling applications into native executables—without requiring a browser engine, WebView, Node.js, or JavaScript VM in the default runtime.
 
@@ -36,20 +36,16 @@ RustScript is an early-stage project. The directory structure and design documen
 - [Copilot Engineering Guide](COPILOT.md)
 - [Agent Instructions](AGENTS.md)
 
-## Intended Workflow
+## Current CLI
 
-The long-term developer experience may look like:
+The initial `rustscript` CLI supports checking and building an entry source file and its local module graph:
 
-```bash
-rspt new my-app
-cd my-app
-rspt dev
-rspt check
-rspt build --release
-rspt package
+```powershell
+cargo run -p rustscript-compiler -- check path\to\main.rss
+cargo run -p rustscript-compiler -- build path\to\main.rss
 ```
 
-These commands are design goals and should not be considered available until implemented.
+RustScript source modules use `.rss`; future UI source files will use `.rsx`. See the [Development Workflow](docs/DEVELOPMENT.md) for output locations, error codes, and supported commands. Project generation, development mode, release options, and packaging remain design goals.
 
 ## Development Principles
 

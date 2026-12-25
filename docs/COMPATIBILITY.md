@@ -18,9 +18,11 @@ One level does not imply another.
 
 Support a documented subset of JavaScript-inspired syntax with RustScript's static semantics.
 
+The current implemented subset includes typed named functions, inferred generic functions with primitive/primitive-array type arguments, async named functions with direct awaited calls, primitive types and locals, calls, returns, operators, block-based `if`/`else` and `while`, synchronous string `throw`/`try`/`catch`, one-dimensional homogeneous primitive arrays with indexing and mutation, inferred local structural records with shared field mutation, expression-bodied arrow closures with typed parameters and live captures, static local modules with named function imports/exports, classes with typed fields, restricted constructors, synchronous methods, and shared-reference instances, plus the built-in `print(string)` operation. Async execution is single-threaded and has no task spawning or async I/O. Generic type parameters are opaque and do not support operators. Only string throws are catchable; runtime failures such as overflow and invalid array access terminate the program. Records cannot yet appear in function signatures and support only primitive-valued fields. Closures cannot cross named-function boundaries. Class declarations cannot be imported/exported, have no inheritance or access modifiers, and require constructors consisting only of direct field-to-parameter assignments. `print` writes one string followed by a newline; input and structured I/O errors are not supported. Modules require explicit relative `.rss` paths and reject dependency cycles. `.rsx` is reserved for future UI sources and is not supported yet. Exact behavior and exclusions are specified in [LANGUAGE_SPEC.md](./LANGUAGE_SPEC.md) and [TYPE_SYSTEM.md](./TYPE_SYSTEM.md). This is not general JavaScript or TypeScript compatibility.
+
 ### Stage 2: Broader Language Features
 
-Add functions, closures, classes, modules, generics, union types, async, and more complete expression behavior.
+Add generic type declarations and constraints, union types, broader async facilities, and more complete expression behavior.
 
 ### Stage 3: JSX and Native UI
 

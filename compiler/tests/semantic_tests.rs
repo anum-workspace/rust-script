@@ -668,6 +668,80 @@ int function main() {
     assert_has_message(&diagnostics, "expects 1 argument(s), found 2");
 }
 
+#[test]
+fn checks_read_line_signature_and_synchronous_behavior() {
+    assert_eq!(
+        analyze_source(
+            r#"
+int function main() {
+    try {
+        string line = readLine();
+        return 0;
+    } catch (string error) {
+        return 1;
+    }
+}
+"#
+        ),
+        Ok(())
+    );
+
+    let diagnostics = analyze_source(
+        r#"
+async int function bad() {
+    return await readLine("unexpected");
+}
+int function main() { return 0; }
+"#,
+    )
+    .expect_err("readLine is synchronous and takes no arguments");
+    assert_has_message(&diagnostics, "cannot await synchronous function `readLine`");
+    assert_has_message(&diagnostics, "expects 0 argument(s), found 1");
+}
+
+#[test]
+fn checks_array_length_and_mutating_push() {
+    assert_eq!(
+        analyze_source(
+            r#"
+int function main() {
+    int[] values = [];
+    int count = values.push(42);
+    bool present = values.includes(42);
+    if (present) {
+        return values.length + count;
+    } else {
+        return 0;
+    }
+}
+"#
+        ),
+        Ok(())
+    );
+
+    let diagnostics = analyze_source(
+        r#"
+int function main() {
+    const int[] fixed = [];
+    fixed.push(1);
+    int[] values = [];
+    values.push(true);
+    values.includes("not an int");
+    values.pop();
+    return values.length;
+}
+"#,
+    )
+    .expect_err("array push must be mutable and type-correct");
+    assert_has_message(
+        &diagnostics,
+        "cannot mutate array through immutable variable `fixed`",
+    );
+    assert_has_message(&diagnostics, "expected `int`, found `bool`");
+    assert_has_message(&diagnostics, "expected `int`, found `string`");
+    assert_has_message(&diagnostics, "array type `int[]` has no method `pop`");
+}
+
 fn assert_has_message(diagnostics: &[Diagnostic], message: &str) {
     assert!(
         diagnostics

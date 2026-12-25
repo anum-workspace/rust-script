@@ -35,7 +35,7 @@ The compiler checks every call against the declared parameter count and types, a
 
 Every non-`void` function must return its declared type on every path. An `if` statement guarantees return only when it has an `else` and both branches guarantee return. A `while` loop is never assumed to execute, so it cannot by itself guarantee return. A `void` function may fall through or use `return;`, but cannot return a value.
 
-The initial built-in `print(string)` operation accepts one string and returns `void`. A declared function or local callable binding with the same name takes precedence over the built-in.
+The initial built-ins are `print(string)`, which returns `void` and may throw a string on standard-output failure, and synchronous `readLine()`, which returns `string` and may throw a string on end-of-input or standard-input failure. A declared function or local callable binding with the same name takes precedence over the built-in.
 
 ## Module Interfaces
 
@@ -94,6 +94,7 @@ const greeting = "Hello";
 - A binding is not initialized while its initializer is evaluated; reading it there is an error. Duplicate names in the same scope are errors, while nested blocks may shadow outer bindings.
 - Arrays infer from a non-empty homogeneous literal. Empty literals require an array type context; nested arrays are not supported. Array values are independent values when assigned, passed, or returned.
 - Array indexing requires an `int` and returns the element type. Indexed mutation requires a mutable array binding. Negative and out-of-range indices fail at runtime.
+- The read-only `.length` property has type `int`. `.push(value)` requires a mutable local array binding and a value matching its element type; it appends the value and returns the new length as `int`. `.includes(value)` takes one value of the element type and returns `bool` using primitive `==` semantics. Array aliases remain independent copies.
 - Record literals infer closed structural shapes from primitive-valued fields. Shapes compare by field names and types, regardless of field order. Records use shared-reference semantics: aliases observe each other's field mutations. `const` prevents rebinding but permits record-field mutation.
 - Record fields can only contain primitive values in this subset. Record fields are accessed and assigned by name; unknown fields and mismatched field types are errors. Records are local-only and cannot yet be used as function parameters or return values.
 - Class values can be used in function signatures and locals. They use shared-reference semantics: assigning an instance copies its reference, and all aliases observe field mutations. Class fields are mutable; `const` restricts rebinding only.

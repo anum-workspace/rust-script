@@ -137,7 +137,7 @@ For each feature, specify syntax and semantics first, then implement lexer/parse
 - Keep platform-specific code behind explicit interfaces.
 - Test runtime behavior independently from parsing and code generation.
 
-**Status: In progress — initial standard output operation.** The compiler-provided `print(string)` writes one UTF-8 line to standard output and returns `void`; a native integration test checks the observable output. It is lowered directly to Rust standard output and does not yet define a reusable runtime ABI. Standard input, collections APIs, structured I/O errors, async runtime services, and native resource interfaces remain pending.
+**Status: In progress — initial I/O, collection, and async execution helpers.** `print(string)` writes one UTF-8 line; blocking `readLine()` reads a line and reports output, EOF, and input errors through catchable string throws. Shared `rustscript-runtime::io`, `rustscript-runtime::collections`, and `rustscript-runtime::executor` helpers are independently unit-tested and embedded into generated executables without a separately installed runtime dependency. Arrays expose read-only `.length` and `.includes(value)`, plus mutable-local `.push(value)`, which returns the new length and works through live closure captures. The executor remains single-threaded with no external wake sources. Native integration tests check observable output, input, collections, and async execution. Formatting APIs, structured I/O error types, broader async services, and native resource interfaces remain pending.
 
 **Exit condition:** Runtime and standard-library APIs used by language examples have documented contracts and tests.
 

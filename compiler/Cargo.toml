@@ -9,3 +9,6 @@ path = "src/lib.rs"
 [[bin]]
 name = "rustscript"
 path = "src/main.rs"
+
+[dependencies]
+rustscript-runtime = { path = "../runtime" }

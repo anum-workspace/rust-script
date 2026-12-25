@@ -5,6 +5,9 @@ version = 4
 [[package]]
 name = "rustscript-compiler"
 version = "0.1.0"
+dependencies = [
+ "rustscript-runtime",
+]
 
 [[package]]
 name = "rustscript-runtime"

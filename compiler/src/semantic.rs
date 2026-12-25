@@ -423,6 +423,53 @@ impl Checker {
         expression: &Expression,
     ) -> Option<TypeName> {
         let receiver_type = self.check_expression(receiver)?;
+        if let Some(element_type) = receiver_type.array_element() {
+            return match method_name {
+                "push" => {
+                    match &receiver.kind {
+                        ExpressionKind::Identifier(name) => {
+                            if self
+                                .find_binding(name)
+                                .is_some_and(|binding| binding.mutability == Mutability::Immutable)
+                            {
+                                self.error(
+                                    format!(
+                                        "cannot mutate array through immutable variable `{name}`"
+                                    ),
+                                    receiver.span,
+                                );
+                            }
+                        }
+                        _ => self.error(
+                            "array `push` requires a mutable local array binding",
+                            receiver.span,
+                        ),
+                    }
+                    self.check_call_arguments("array.push", arguments, &[element_type], expression);
+                    Some(TypeName::Int)
+                }
+                "includes" => {
+                    self.check_call_arguments(
+                        "array.includes",
+                        arguments,
+                        &[element_type],
+                        expression,
+                    );
+                    Some(TypeName::Bool)
+                }
+                _ => {
+                    self.error(
+                        format!("array type `{receiver_type}` has no method `{method_name}`"),
+                        expression.span,
+                    );
+                    for argument in arguments {
+                        self.check_expression(argument);
+                    }
+                    None
+                }
+            };
+        }
+
         let TypeName::Class(class_name) = receiver_type else {
             self.error(
                 format!("cannot call method `{method_name}` on value of type `{receiver_type}`"),
@@ -732,6 +779,16 @@ impl Checker {
                 }
                 Some(TypeName::Class(class_name)) => {
                     self.class_field_type(&class_name, name, expression.span)
+                }
+                Some(array_type) if array_type.array_element().is_some() && name == "length" => {
+                    Some(TypeName::Int)
+                }
+                Some(array_type) if array_type.array_element().is_some() => {
+                    self.error(
+                        format!("array type `{array_type}` has no property `{name}`"),
+                        expression.span,
+                    );
+                    None
                 }
                 Some(actual) => {
                     self.error(
@@ -1092,12 +1149,33 @@ impl Checker {
             }
         } else {
             let Some(signature) = self.functions.get(function_symbol).cloned() else {
-                if function_symbol == "print" {
-                    if awaited {
-                        self.error("cannot await synchronous function `print`", expression.span);
+                match function_symbol {
+                    "print" => {
+                        if awaited {
+                            self.error(
+                                "cannot await synchronous function `print`",
+                                expression.span,
+                            );
+                        }
+                        self.check_call_arguments(
+                            "print",
+                            arguments,
+                            &[TypeName::String],
+                            expression,
+                        );
+                        return Some(TypeName::Void);
                     }
-                    self.check_call_arguments("print", arguments, &[TypeName::String], expression);
-                    return Some(TypeName::Void);
+                    "readLine" => {
+                        if awaited {
+                            self.error(
+                                "cannot await synchronous function `readLine`",
+                                expression.span,
+                            );
+                        }
+                        self.check_call_arguments("readLine", arguments, &[], expression);
+                        return Some(TypeName::String);
+                    }
+                    _ => {}
                 }
                 self.error(
                     format!("unknown function `{display_name}`"),

@@ -149,6 +149,7 @@ struct Generator {
     classes: HashMap<String, crate::ast::ClassDeclaration>,
     scopes: Vec<HashMap<String, TypeName>>,
     record_types: Vec<(TypeName, String)>,
+    uses_runtime: bool,
     uses_closure_cells: bool,
     has_closures: bool,
     try_targets: Vec<String>,
@@ -195,6 +196,7 @@ impl Generator {
             classes,
             scopes: Vec::new(),
             record_types: Vec::new(),
+            uses_runtime: false,
             uses_closure_cells: false,
             has_closures: false,
             try_targets: Vec::new(),
@@ -214,6 +216,19 @@ impl Generator {
                 self.write_function(method, Some(&class.name))?;
                 self.output.push('\n');
             }
+        }
+        let main_is_async = program
+            .functions
+            .iter()
+            .find(|function| function.symbol == "main")
+            .is_some_and(|function| function.is_async);
+        self.uses_runtime |= main_is_async;
+        if self.uses_runtime {
+            self.output
+                .push_str("#[allow(dead_code)]\nmod __rs_runtime {\n");
+            self.output
+                .push_str(rustscript_runtime::GENERATED_RUNTIME_SOURCE);
+            self.output.push_str("\n}\n\n");
         }
         if !self.record_types.is_empty() || self.has_closures || !program.classes.is_empty() {
             self.output
@@ -247,28 +262,8 @@ impl Generator {
             }
             self.output.push_str("}\n\n");
         }
-        let main_is_async = program
-            .functions
-            .iter()
-            .find(|function| function.symbol == "main")
-            .is_some_and(|function| function.is_async);
-        if main_is_async {
-            self.output.push_str(
-                "fn __rs_block_on<F: std::future::Future>(future: F) -> F::Output {\n\
-                 \x20   let waker = std::task::Waker::noop();\n\
-                 \x20   let mut context = std::task::Context::from_waker(waker);\n\
-                 \x20   let mut future = std::pin::pin!(future);\n\
-                 \x20   loop {\n\
-                 \x20       match std::future::Future::poll(future.as_mut(), &mut context) {\n\
-                 \x20           std::task::Poll::Ready(value) => return value,\n\
-                 \x20           std::task::Poll::Pending => std::thread::yield_now(),\n\
-                 \x20       }\n\
-                 \x20   }\n\
-                 }\n\n",
-            );
-        }
         let main_invocation = if main_is_async {
-            "__rs_block_on(__rs_fn_6d61696e())"
+            "__rs_runtime::block_on(__rs_fn_6d61696e())"
         } else {
             "__rs_fn_6d61696e()"
         };
@@ -661,11 +656,17 @@ impl Generator {
                 ))
             }
             ExpressionKind::Property { object, name } => {
+                let object_type = self.expression_type(object)?;
                 let object_code = self.write_expression(object)?;
-                Ok(format!(
-                    "({object_code}).borrow().{}.clone()",
-                    rust_field_name(name)
-                ))
+                if object_type.array_element().is_some() && name == "length" {
+                    self.uses_runtime = true;
+                    Ok(format!("__rs_runtime::array_length(&({object_code}))"))
+                } else {
+                    Ok(format!(
+                        "({object_code}).borrow().{}.clone()",
+                        rust_field_name(name)
+                    ))
+                }
             }
             ExpressionKind::MethodCall {
                 receiver,
@@ -810,6 +811,50 @@ impl Generator {
         expression: &Expression,
     ) -> Result<String, Vec<Diagnostic>> {
         let receiver_type = self.expression_type(receiver)?;
+        if receiver_type.array_element().is_some() {
+            if method_name == "includes" {
+                if arguments.len() != 1 {
+                    return Err(vec![Diagnostic::new(
+                        "array `includes` requires exactly one element",
+                        expression.span,
+                    )]);
+                }
+                let receiver = self.write_expression(receiver)?;
+                let argument = self.write_expression(&arguments[0])?;
+                self.uses_runtime = true;
+                return Ok(format!(
+                    "__rs_runtime::array_includes(&({receiver}), &({argument}))"
+                ));
+            }
+            if method_name != "push" {
+                return Err(vec![Diagnostic::new(
+                    format!("cannot generate array method `{method_name}`"),
+                    expression.span,
+                )]);
+            }
+            let ExpressionKind::Identifier(name) = &receiver.kind else {
+                return Err(vec![Diagnostic::new(
+                    "array `push` requires a mutable local array binding",
+                    receiver.span,
+                )]);
+            };
+            if arguments.len() != 1 {
+                return Err(vec![Diagnostic::new(
+                    "array `push` requires exactly one element",
+                    expression.span,
+                )]);
+            }
+            let value = self.write_expression(&arguments[0])?;
+            let values = if self.uses_closure_cells {
+                format!("&mut *{}.borrow_mut()", rust_binding_name(name))
+            } else {
+                format!("&mut {}", rust_binding_name(name))
+            };
+            self.uses_runtime = true;
+            return Ok(format!(
+                "{{ let __rs_push_value = {value}; __rs_runtime::array_push({values}, __rs_push_value) }}"
+            ));
+        }
         let TypeName::Class(class_name) = receiver_type else {
             return Err(vec![Diagnostic::new(
                 format!("cannot generate method `{method_name}` on a non-class value"),
@@ -845,12 +890,16 @@ impl Generator {
             rust_function_name(&method_symbol),
             generated_arguments.join(", ")
         );
+        Ok(self.propagate_result(&call))
+    }
+
+    fn propagate_result(&self, call: &str) -> String {
         if let Some(label) = self.try_targets.last() {
-            Ok(format!(
+            format!(
                 "match {call} {{ Ok(__rs_value) => __rs_value, Err(__rs_error) => break '{label} Err(__rs_error) }}"
-            ))
+            )
         } else {
-            Ok(format!("{call}?"))
+            format!("{call}?")
         }
     }
 
@@ -862,6 +911,26 @@ impl Generator {
         expression: &Expression,
         awaited: bool,
     ) -> Result<String, Vec<Diagnostic>> {
+        if function == "readLine"
+            && self.lookup_binding(display_name).is_none()
+            && !self.functions.contains_key(function)
+        {
+            if awaited {
+                return Err(vec![Diagnostic::new(
+                    "cannot await synchronous function `readLine`",
+                    expression.span,
+                )]);
+            }
+            if !arguments.is_empty() {
+                return Err(vec![Diagnostic::new(
+                    "built-in `readLine` takes no arguments",
+                    expression.span,
+                )]);
+            }
+            self.uses_runtime = true;
+            let call = "__rs_runtime::read_line_from(&mut std::io::stdin().lock())";
+            return Ok(self.propagate_result(call));
+        }
         if function == "print"
             && self.lookup_binding(display_name).is_none()
             && !self.functions.contains_key(function)
@@ -882,7 +951,12 @@ impl Generator {
                     expression.span,
                 )]);
             }
-            return Ok(format!("println!(\"{{}}\", {})", arguments[0]));
+            self.uses_runtime = true;
+            let call = format!(
+                "__rs_runtime::write_line_to(&mut std::io::stdout().lock(), &({}))",
+                arguments[0]
+            );
+            return Ok(self.propagate_result(&call));
         }
         let callee = if self.lookup_binding(display_name).is_some() {
             if awaited {
@@ -917,13 +991,7 @@ impl Generator {
             .join(", ");
         let await_suffix = if awaited { ".await" } else { "" };
         let call = format!("{callee}({arguments}){await_suffix}");
-        if let Some(label) = self.try_targets.last() {
-            Ok(format!(
-                "match {call} {{ Ok(__rs_value) => __rs_value, Err(__rs_error) => break '{label} Err(__rs_error) }}"
-            ))
-        } else {
-            Ok(format!("{call}?"))
-        }
+        Ok(self.propagate_result(&call))
     }
 
     fn write_lambda_expression(
@@ -1183,6 +1251,9 @@ impl Generator {
                                 expression.span,
                             )]
                         }),
+                    array_type if array_type.array_element().is_some() && name == "length" => {
+                        Ok(TypeName::Int)
+                    }
                     _ => Err(vec![Diagnostic::new(
                         format!("cannot determine field `{name}` on a non-record value"),
                         expression.span,
@@ -1205,6 +1276,16 @@ impl Generator {
                 ..
             } => {
                 let receiver_type = self.expression_type(receiver)?;
+                if receiver_type.array_element().is_some() {
+                    return match method_name.as_str() {
+                        "push" => Ok(TypeName::Int),
+                        "includes" => Ok(TypeName::Bool),
+                        _ => Err(vec![Diagnostic::new(
+                            format!("cannot determine array method `{method_name}`"),
+                            expression.span,
+                        )]),
+                    };
+                }
                 let TypeName::Class(class_name) = receiver_type else {
                     return Err(vec![Diagnostic::new(
                         format!("cannot determine method `{method_name}` on a non-class value"),
@@ -1264,8 +1345,14 @@ impl Generator {
                             expression.span,
                         )]),
                     }
-                } else if function == "print" && !self.functions.contains_key(function) {
-                    Ok(TypeName::Void)
+                } else if matches!(function.as_str(), "print" | "readLine")
+                    && !self.functions.contains_key(function)
+                {
+                    if function == "print" {
+                        Ok(TypeName::Void)
+                    } else {
+                        Ok(TypeName::String)
+                    }
                 } else {
                     let Some(signature) = self.functions.get(function).cloned() else {
                         return Err(vec![Diagnostic::new(

@@ -46,7 +46,7 @@ Rules:
 - The initial executable entry point is `int function main()`. Its returned integer must fit in the platform's signed 32-bit process exit-code range; an out-of-range value is a runtime error.
 - A module is one `.rss` source file. Functions are private unless explicitly exported; imports are specified below.
 
-### Core output
+### Core I/O
 
 The initial standard output operation is `print(string)`:
 
@@ -57,7 +57,28 @@ int function main() {
 }
 ```
 
-`print` writes its string argument followed by a newline to standard output and returns `void`. It accepts exactly one `string`; formatting, other value types, input, and structured I/O errors are deferred. A local callable binding or declared function named `print` takes precedence over the built-in.
+`print` writes its string argument followed by a newline to standard output and returns `void`. `readLine()` reads one UTF-8 line from standard input:
+
+```rust
+int function main() {
+    try {
+        string name = readLine();
+        print("Hello " + name);
+        return 0;
+    } catch (string error) {
+        print(error);
+        return 1;
+    }
+}
+```
+
+Rules:
+
+- `print` accepts exactly one `string`. Formatting and printing other value types are deferred.
+- A standard-output failure throws a string beginning with `"standard output error: "`.
+- `readLine()` takes no arguments, returns `string`, and is synchronous and blocking. It removes the trailing line feed and an immediately preceding carriage return; a final line without a line ending is returned as-is. An empty line is a valid empty string.
+- End-of-input before a line is available throws the string `"end of input"`. Other standard-input failures throw a string beginning with `"standard input error: "`. These errors propagate through calls and can be caught by `try`/`catch`.
+- `await readLine()` is invalid. A local callable binding or declared function with either built-in's name takes precedence over that built-in.
 
 ### Modules, imports, and exports
 
@@ -273,8 +294,11 @@ Rules:
 - A non-empty literal infers its element type. An empty literal requires an array type context, such as a typed declaration, parameter, or return type.
 - Indexing is zero-based and requires an `int` index. Reading an element produces a value of the element type.
 - Indexed assignment uses `array[index] = value;`. It requires a mutable array binding and a value matching the element type. An immutable `const` array binding cannot be mutated through an index.
+- The read-only `array.length` property returns the element count as an `int`.
+- `array.push(value)` appends one element of the array's element type and returns the new length as an `int`. It requires a mutable local array binding; it may be used as a method-call statement when the returned length is ignored.
+- `array.includes(value)` checks whether an element equal to `value` exists and returns `bool`. The argument must have the array's element type; equality follows the language's primitive `==` rules.
 - Arrays have value semantics: assigning, passing, or returning an array produces an independent array value. Mutating one copy does not mutate another.
-- Negative or out-of-range indices are runtime errors. Array length properties, methods, multidimensional arrays, and array equality are not supported yet.
+- Negative or out-of-range indices are runtime errors. Multidimensional arrays and array equality are not supported yet.
 
 ### Records
 
@@ -327,7 +351,7 @@ The initial expression subset includes integer, floating-point, boolean, charact
 - From highest to lowest precedence, operators are: function call; unary `-` and `!`; `*`, `/`, `%`; `+`, `-`; `<`, `<=`, `>`, `>=`; `==`, `!=`; `&&`; `||`. Binary operators associate left to right; parentheses override precedence.
 - `%` is defined for `int` operands only. Integer division truncates toward zero, and integer remainder has the sign of the left operand.
 - A declaration, assignment, call, or return is terminated by a semicolon. Semicolons are mandatory in v0; automatic semicolon insertion is not part of the language.
-- Initial statements are declarations, simple, indexed, and record/class-field assignments, function-call and awaited-call statements, returns, string throws, `try`/`catch`, standalone nested blocks, `if`/`else`, and `while`. Other expression statements are not allowed.
+- Initial statements are declarations, simple, indexed, and record/class-field assignments, function-call, method-call, and awaited-call statements, returns, string throws, `try`/`catch`, standalone nested blocks, `if`/`else`, and `while`. Other expression statements are not allowed.
 - Blocks use braces. `if` and `while` syntax and return-flow behavior are defined in the Control flow section.
 - Line comments begin with `//`; block comments use `/*` and `*/` and do not nest.
 - Identifiers use ASCII letters, `_`, or `$` initially, followed by any of those or decimal digits. Names are case-sensitive.

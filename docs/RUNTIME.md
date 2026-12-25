@@ -21,9 +21,13 @@ Potential modules:
 
 These are design candidates, not necessarily implemented modules.
 
-## Implemented Core Operation
+## Implemented Core Operations
 
-The compiler currently lowers the built-in `print(string)` operation directly to Rust standard output. It writes one UTF-8 string followed by a newline and returns `void`. This keeps simple console programs independent of a bundled runtime library. Standard input, formatting APIs, structured I/O errors, and a stable RustScript runtime ABI are not implemented yet; output failures follow the generated Rust operation's runtime-failure behavior.
+The compiler lowers `print(string)` and `readLine()` through the shared, safe `rustscript-runtime::io` implementation. `print` writes one UTF-8 string followed by a newline and returns `void`; output errors propagate as catchable strings. `readLine` uses buffered standard input, strips CRLF/LF endings, and returns a string; EOF and input errors also propagate as catchable strings. The compiler embeds the same runtime source in generated executables, so they do not depend on a separately installed runtime library. Formatting APIs, structured I/O error types, and a linkable RustScript runtime ABI are not implemented yet.
+
+Primitive arrays lower to Rust `Vec` values. Shared `rustscript-runtime::collections` helpers implement read-only `.length`, mutable-local `.push(value)` (returning the new length), and read-only `.includes(value)`. `includes` uses Rust's primitive equality implementation, matching RustScript's primitive `==` behavior. Array copies remain independent values. The compiler embeds these helpers in generated executables rather than linking a separate runtime library.
+
+Async entry points use the shared safe `rustscript-runtime::executor::block_on` helper. It polls on the current thread with a no-op waker, which is sufficient for the currently supported RustScript async call tree. It does not support external wake sources, asynchronous I/O, task spawning, or concurrency.
 
 ## Modular Inclusion
 

@@ -560,10 +560,12 @@ impl<'tokens> Parser<'tokens> {
         let expression = self.parse_expression(0)?;
         if !matches!(
             expression.kind,
-            ExpressionKind::Call { .. } | ExpressionKind::Await(_)
+            ExpressionKind::Call { .. }
+                | ExpressionKind::Await(_)
+                | ExpressionKind::MethodCall { .. }
         ) {
             return Err(Diagnostic::new(
-                "only function calls and awaited calls may be used as expression statements",
+                "only function calls, method calls, and awaited calls may be used as expression statements",
                 expression.span,
             ));
         }

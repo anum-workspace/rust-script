@@ -1,6 +1,7 @@
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rustscript_compiler::codegen::{compile_to_executable, generate, CodegenError};
@@ -128,7 +129,8 @@ async int function main() {
     let program = parse(&tokens).expect("source should parse");
     let generated = generate(&program).expect("async program should generate");
     assert!(generated.contains("async fn"));
-    assert!(generated.contains("__rs_block_on"));
+    assert!(generated.contains("pub fn block_on"));
+    assert!(generated.contains("__rs_runtime::block_on"));
 
     let directory = TestDirectory::new();
     let source_path = directory.path().join("async.rs");
@@ -581,4 +583,113 @@ int function main() {
         .expect("run generated print executable");
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(output.stdout, b"Hello, RustScript!\n");
+}
+
+#[test]
+fn read_line_handles_utf8_input_and_catches_end_of_input() {
+    let tokens = lex(r#"
+int function main() {
+    string empty = readLine();
+    string crlf = readLine();
+    string finalLine = readLine();
+    print(empty);
+    print(crlf);
+    print(finalLine);
+    return 0;
+}
+"#)
+    .expect("source should lex");
+    let program = parse(&tokens).expect("source should parse");
+    let directory = TestDirectory::new();
+    let source_path = directory.path().join("read_line.rs");
+    let executable_path = directory.path().join(if cfg!(windows) {
+        "read_line.exe"
+    } else {
+        "read_line"
+    });
+    compile_to_executable(&program, &source_path, &executable_path)
+        .expect("program using readLine should compile");
+
+    let mut child = Command::new(&executable_path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("start readLine executable");
+    child
+        .stdin
+        .take()
+        .expect("child stdin should be piped")
+        .write_all("\r\nRustScript\r\nfinal line".as_bytes())
+        .expect("write input line");
+    let output = child
+        .wait_with_output()
+        .expect("wait for readLine executable");
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, b"\nRustScript\nfinal line\n");
+
+    let eof_tokens = lex(r#"
+int function main() {
+    try {
+        readLine();
+        return 1;
+    } catch (string error) {
+        if (error == "end of input") {
+            return 42;
+        } else {
+            return 0;
+        }
+    }
+}
+"#)
+    .expect("EOF program should lex");
+    let eof_program = parse(&eof_tokens).expect("EOF program should parse");
+    let eof_source_path = directory.path().join("read_line_eof.rs");
+    let eof_executable_path = directory.path().join(if cfg!(windows) {
+        "read_line_eof.exe"
+    } else {
+        "read_line_eof"
+    });
+    compile_to_executable(&eof_program, &eof_source_path, &eof_executable_path)
+        .expect("EOF handling program should compile");
+    let output = Command::new(&eof_executable_path)
+        .stdin(Stdio::null())
+        .output()
+        .expect("run EOF handling executable");
+    assert_eq!(output.status.code(), Some(42));
+}
+
+#[test]
+fn arrays_support_length_and_push_including_from_a_live_closure() {
+    let tokens = lex(r#"
+int function main() {
+    int[] values = [];
+    let append = (int value) => values.push(value);
+    int firstLength = append(40);
+    int secondLength = append(2);
+    bool contains = values.includes(2);
+    if (contains && values.length == secondLength && firstLength == 1) {
+        return values[0] + values[1];
+    } else {
+        return 0;
+    }
+}
+"#)
+    .expect("source should lex");
+    let program = parse(&tokens).expect("source should parse");
+
+    let directory = TestDirectory::new();
+    let source_path = directory.path().join("arrays.rs");
+    let executable_path = directory.path().join(if cfg!(windows) {
+        "arrays.exe"
+    } else {
+        "arrays"
+    });
+    compile_to_executable(&program, &source_path, &executable_path)
+        .expect("array collection operations should compile");
+
+    let output = Command::new(&executable_path)
+        .output()
+        .expect("run generated array executable");
+    assert_eq!(output.status.code(), Some(42));
 }
